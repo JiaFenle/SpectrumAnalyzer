@@ -150,7 +150,7 @@ class FrameLinkSlave(
                 put("fftSize", fftSize)
                 put("ip", localIpProvider())
             }.toString() + "\n"
-            o.write(hello.toByteArray())
+            o.write(hello.toByteArray(Charsets.UTF_8))
             o.flush()
             socket = s
             out = o

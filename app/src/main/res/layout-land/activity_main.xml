@@ -125,6 +125,7 @@
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnRange"
                 style="@style/CtrlBtn"
+                android:layout_width="0dp"
                 android:layout_weight="1"
                 android:text="范围 全频段"
                 tools:ignore="HardcodedText" />
@@ -132,9 +133,19 @@
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnExport"
                 style="@style/CtrlBtn"
+                android:layout_width="0dp"
                 android:layout_marginStart="4dp"
                 android:layout_weight="1"
                 android:text="保存数据"
+                tools:ignore="HardcodedText" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnExportImage"
+                style="@style/CtrlBtn"
+                android:layout_width="0dp"
+                android:layout_marginStart="4dp"
+                android:layout_weight="1"
+                android:text="保存图像"
                 tools:ignore="HardcodedText" />
         </LinearLayout>
 

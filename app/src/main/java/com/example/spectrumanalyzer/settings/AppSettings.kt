@@ -2,6 +2,7 @@ package com.example.spectrumanalyzer.settings
 
 import android.content.Context
 import android.os.Build
+import android.provider.Settings
 
 /** Persisted user preferences shared by the analyzer, LAN and settings screens. */
 object AppSettings {
@@ -22,10 +23,25 @@ object AppSettings {
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    fun defaultDeviceName(): String = "设备 ${Build.MODEL}"
+    /** Human-readable device name: user setting, then system name, then model. */
+    fun defaultDeviceName(ctx: Context): String {
+        val systemName = try {
+            Settings.Global.getString(ctx.contentResolver, Settings.Global.DEVICE_NAME)
+        } catch (_: Exception) {
+            null
+        }
+        return systemName?.takeIf { it.isNotBlank() } ?: Build.MODEL
+    }
 
-    fun deviceName(ctx: Context): String =
-        prefs(ctx).getString("device_name", defaultDeviceName()) ?: defaultDeviceName()
+    fun deviceName(ctx: Context): String {
+        val stored = prefs(ctx).getString("device_name", null)
+        val legacyDefault = "设备 ${Build.MODEL}"
+        return if (!stored.isNullOrBlank() && stored != legacyDefault) {
+            stored
+        } else {
+            defaultDeviceName(ctx)
+        }
+    }
 
     fun tcpPort(ctx: Context): Int = prefs(ctx).getInt("tcp_port", 8902)
 

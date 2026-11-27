@@ -79,7 +79,7 @@ class FrameLinkHost(
     }
 
     private fun handleClient(id: Int, socket: Socket) {
-        var name = "从设备$id"
+        var name = ""
         synchronized(clients) { clients.add(socket) }
         try {
             socket.tcpNoDelay = true
@@ -111,13 +111,14 @@ class FrameLinkHost(
     }
 
     private fun readLine(input: InputStream): String {
-        val sb = StringBuilder()
+        // Read raw bytes and decode as UTF-8 so non-ASCII device names stay intact.
+        val out = java.io.ByteArrayOutputStream()
         while (true) {
             val c = input.read()
             if (c == -1 || c == '\n'.code) break
-            if (c != '\r'.code) sb.append(c.toChar())
+            if (c != '\r'.code) out.write(c)
         }
-        return sb.toString()
+        return out.toString(Charsets.UTF_8.name())
     }
 
     private fun discoveryLoop() {

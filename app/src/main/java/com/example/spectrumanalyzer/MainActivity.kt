@@ -22,6 +22,7 @@ import androidx.core.content.ContextCompat
 import com.example.spectrumanalyzer.audio.AudioCaptureEngine
 import com.example.spectrumanalyzer.dsp.SpectrumAnalyzer
 import com.example.spectrumanalyzer.export.ExportBuffer
+import com.example.spectrumanalyzer.export.ImageExporter
 import com.example.spectrumanalyzer.render.SensorWaveView
 import com.example.spectrumanalyzer.render.SpectrogramView
 import com.example.spectrumanalyzer.render.SpectrumView
@@ -56,6 +57,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnWav: MaterialButton
     private lateinit var btnRange: MaterialButton
     private lateinit var btnExport: MaterialButton
+    private lateinit var btnExportImage: MaterialButton
     private lateinit var tvFloor: TextView
     private lateinit var tvRange: TextView
     private lateinit var seekFloor: SeekBar
@@ -158,6 +160,7 @@ class MainActivity : AppCompatActivity() {
         btnWav = findViewById(R.id.btnWav)
         btnRange = findViewById(R.id.btnRange)
         btnExport = findViewById(R.id.btnExport)
+        btnExportImage = findViewById(R.id.btnExportImage)
         tvFloor = findViewById(R.id.tvFloor)
         tvRange = findViewById(R.id.tvRange)
         seekFloor = findViewById(R.id.seekFloor)
@@ -196,6 +199,7 @@ class MainActivity : AppCompatActivity() {
             applyRange()
         }
         btnExport.setOnClickListener { saveCsv() }
+        btnExportImage.setOnClickListener { saveImage() }
         seekFloor.setOnSeekBarChangeListener(sliderListener)
         seekRange.setOnSeekBarChangeListener(sliderListener)
         applyCurrentControlState()
@@ -259,8 +263,41 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun binHz() = captureRate.toFloat() / fftSize
+    private fun saveImage() {
+        val title = String.format(
+            Locale.US, "频谱分析仪 · %.1fkHz · FFT %d", captureRate / 1000f, fftSize
+        )
+        val subtitle = String.format(
+            Locale.US, "%s · 范围 %s",
+            SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date()),
+            AppSettings.RANGE_LABELS[rangeIndex]
+        )
+        val bitmap = ImageExporter.capture(listOf(spectrogram, spectrum), title, subtitle)
+        if (bitmap == null) {
+            Toast.makeText(this, "暂无可导出的图像", Toast.LENGTH_SHORT).show()
+            return
+        }
+        btnExportImage.isEnabled = false
+        thread(name = "png-save") {
+            try {
+                val name = "spectrum_${SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())}.png"
+                val location = ImageExporter.save(this, bitmap, name)
+                bitmap.recycle()
+                runOnUiThread {
+                    btnExportImage.isEnabled = true
+                    Toast.makeText(this, "已保存: $location", Toast.LENGTH_LONG).show()
+                }
+            } catch (e: Exception) {
+                bitmap.recycle()
+                runOnUiThread {
+                    btnExportImage.isEnabled = true
+                    Toast.makeText(this, "保存失败: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
 
+    private fun binHz() = captureRate.toFloat() / fftSize
     private fun startAll() {
         if (started) return
         var lastError: Exception? = null

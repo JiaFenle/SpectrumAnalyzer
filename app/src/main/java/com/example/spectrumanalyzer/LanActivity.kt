@@ -18,6 +18,7 @@ import com.example.spectrumanalyzer.dsp.SpectrumFrame
 import com.example.spectrumanalyzer.lan.FrameCodec
 import com.example.spectrumanalyzer.lan.FrameLinkHost
 import com.example.spectrumanalyzer.lan.FrameLinkSlave
+import com.example.spectrumanalyzer.render.SpectrogramView
 import com.example.spectrumanalyzer.render.SpectrumView
 import com.example.spectrumanalyzer.settings.AppSettings
 import com.google.android.material.button.MaterialButton
@@ -26,13 +27,14 @@ import java.net.NetworkInterface
 import java.util.Locale
 
 /**
- * LAN screen. In host mode the device captures locally and shows a two-cell
- * grid (local + slave). In slave mode the device only captures and streams
- * compact frames to the host.
+ * LAN screen. In host mode analysis starts automatically and a two-cell grid
+ * shows local + slave data. In slave mode capture and streaming start only
+ * after the user connects or triggers auto-discovery.
  */
 class LanActivity : AppCompatActivity() {
 
     private enum class Mode { HOST, SLAVE }
+    private enum class DisplayMode { SPECTRUM, WATERFALL }
 
     private var captureRate = 64000
     private val fftSize = 4096
@@ -40,7 +42,8 @@ class LanActivity : AppCompatActivity() {
     private lateinit var statusText: TextView
     private lateinit var btnHost: MaterialButton
     private lateinit var btnSlave: MaterialButton
-    private lateinit var btnStart: MaterialButton
+    private lateinit var btnViewSpectrum: MaterialButton
+    private lateinit var btnViewWaterfall: MaterialButton
     private lateinit var ipRow: View
     private lateinit var etHostIp: EditText
     private lateinit var btnConnect: MaterialButton
@@ -50,17 +53,21 @@ class LanActivity : AppCompatActivity() {
     private lateinit var cell1Info: TextView
     private lateinit var cell1Peak: TextView
     private lateinit var cell1Spectrum: SpectrumView
+    private lateinit var cell1Spectrogram: SpectrogramView
     private lateinit var cell2Name: TextView
     private lateinit var cell2Info: TextView
     private lateinit var cell2Peak: TextView
     private lateinit var cell2Spectrum: SpectrumView
+    private lateinit var cell2Spectrogram: SpectrogramView
 
     private var mode = Mode.HOST
+    private var displayMode = DisplayMode.SPECTRUM
     private var started = false
     private var engine: AudioCaptureEngine? = null
     private var analyzer: SpectrumAnalyzer? = null
     private var host: FrameLinkHost? = null
     private var slave: FrameLinkSlave? = null
+    private var pendingAction: (() -> Unit)? = null
 
     private var deviceLabel = ""
     private var tcpPort = 8902
@@ -77,8 +84,13 @@ class LanActivity : AppCompatActivity() {
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) startAll()
-        else Toast.makeText(this, "需要麦克风权限才能采集音频", Toast.LENGTH_LONG).show()
+        val action = pendingAction
+        pendingAction = null
+        if (granted) {
+            action?.invoke()
+        } else {
+            Toast.makeText(this, "需要麦克风权限才能采集音频", Toast.LENGTH_LONG).show()
+        }
     }
 
     private val infoRunnable = object : Runnable {
@@ -105,8 +117,11 @@ class LanActivity : AppCompatActivity() {
         bindViews()
         setupControls()
         refreshSettings()
-        configureSpectrum(cell1Spectrum, captureRate.toFloat() / fftSize, fftSize / 2)
+        configureLocalViews()
+        setDisplayMode(DisplayMode.SPECTRUM)
         updateUi()
+        // Host starts analyzing automatically; slave waits for an explicit action.
+        if (mode == Mode.HOST) withPermission { startHostAll() }
     }
 
     override fun onResume() {
@@ -125,7 +140,8 @@ class LanActivity : AppCompatActivity() {
         statusText = findViewById(R.id.lanStatus)
         btnHost = findViewById(R.id.btnModeHost)
         btnSlave = findViewById(R.id.btnModeSlave)
-        btnStart = findViewById(R.id.btnLanStart)
+        btnViewSpectrum = findViewById(R.id.btnViewSpectrum)
+        btnViewWaterfall = findViewById(R.id.btnViewWaterfall)
         ipRow = findViewById(R.id.ipRow)
         etHostIp = findViewById(R.id.etHostIp)
         btnConnect = findViewById(R.id.btnConnect)
@@ -135,68 +151,80 @@ class LanActivity : AppCompatActivity() {
         cell1Info = findViewById(R.id.cell1Info)
         cell1Peak = findViewById(R.id.cell1Peak)
         cell1Spectrum = findViewById(R.id.cell1Spectrum)
+        cell1Spectrogram = findViewById(R.id.cell1Spectrogram)
         cell2Name = findViewById(R.id.cell2Name)
         cell2Info = findViewById(R.id.cell2Info)
         cell2Peak = findViewById(R.id.cell2Peak)
         cell2Spectrum = findViewById(R.id.cell2Spectrum)
+        cell2Spectrogram = findViewById(R.id.cell2Spectrogram)
     }
 
     private fun setupControls() {
         btnHost.setOnClickListener { setMode(Mode.HOST) }
         btnSlave.setOnClickListener { setMode(Mode.SLAVE) }
-        btnStart.setOnClickListener {
-            if (started) stopAll() else requestStart()
-        }
+        btnViewSpectrum.setOnClickListener { setDisplayMode(DisplayMode.SPECTRUM) }
+        btnViewWaterfall.setOnClickListener { setDisplayMode(DisplayMode.WATERFALL) }
         btnConnect.setOnClickListener {
             val ip = etHostIp.text.toString().trim()
             if (ip.isEmpty()) {
                 Toast.makeText(this, "请输入主机 IP", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            if (!started || mode != Mode.SLAVE) {
-                Toast.makeText(this, "请从机模式并点击开始", Toast.LENGTH_SHORT).show()
+            if (mode != Mode.SLAVE) {
+                Toast.makeText(this, "请先切换到从机模式", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            slave?.connectTo(ip)
-            Toast.makeText(this, "正在连接 $ip", Toast.LENGTH_SHORT).show()
+            withPermission { startSlave(ip) }
         }
         btnRescan.setOnClickListener {
-            if (!started || mode != Mode.SLAVE) {
-                Toast.makeText(this, "请从机模式并点击开始", Toast.LENGTH_SHORT).show()
+            if (mode != Mode.SLAVE) {
+                Toast.makeText(this, "请先切换到从机模式", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            slave?.rediscover()
-            Toast.makeText(this, "正在自动发现主机…", Toast.LENGTH_SHORT).show()
+            withPermission { startSlave(null) }
         }
     }
 
-    private fun requestStart() {
+    private fun withPermission(action: () -> Unit) {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
             == PackageManager.PERMISSION_GRANTED
         ) {
-            startAll()
+            action()
         } else {
+            pendingAction = action
             permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
         }
     }
 
     private fun setMode(newMode: Mode) {
-        if (mode == newMode) return
-        val wasStarted = started
-        if (wasStarted) stopAll()
+        if (mode == newMode) {
+            if (newMode == Mode.HOST && !started) withPermission { startHostAll() }
+            return
+        }
+        if (started) stopAll()
         mode = newMode
         updateUi()
-        if (wasStarted) startAll()
+        if (newMode == Mode.HOST) withPermission { startHostAll() }
     }
 
-    private fun startAll() {
+    private fun startHostAll() {
         if (started) return
         if (!startCapture()) return
         started = true
-        if (mode == Mode.HOST) startHost() else startSlave()
+        startHost()
         updateUi()
-        mainHandler.removeCallbacks(infoRunnable)
-        mainHandler.post(infoRunnable)
+        startInfoLoop()
+    }
+
+    private fun startSlave(ip: String?) {
+        if (!started) {
+            if (!startCapture()) return
+            started = true
+            startSlaveLink()
+            updateUi()
+            startInfoLoop()
+        }
+        if (ip != null) slave?.connectTo(ip) else slave?.rediscover()
     }
 
     private fun startHost() {
@@ -207,7 +235,7 @@ class LanActivity : AppCompatActivity() {
         cell2Info.text = "等待连接…"
         cell2Info.setTextColor(ContextCompat.getColor(this, R.color.text_dim))
         host = FrameLinkHost(
-            deviceName = "主机 $deviceLabel",
+            deviceName = deviceLabel,
             tcpPort = tcpPort,
             discoveryPort = discoveryPort,
             onConnected = { _, name, sr, fft ->
@@ -217,13 +245,12 @@ class LanActivity : AppCompatActivity() {
                     remoteFrameCount = 0
                     remoteFpsTs = System.currentTimeMillis()
                     lastRemoteFrameAt = 0L
-                    cell2Name.text = "从设备 · $name"
+                    cell2Name.text = if (name.isBlank()) "从设备" else "从设备 · $name"
                     cell2Info.text = String.format(
                         Locale.US, "已连接 · %.1fkHz · FFT %d", sr / 1000f, fft
                     )
                     cell2Info.setTextColor(ContextCompat.getColor(this, R.color.ok))
-                    val bins = FrameCodec.BAND_BINS
-                    configureSpectrum(cell2Spectrum, (sr / 2f) / bins, bins)
+                    configureRemoteViews(sr)
                     updateUi()
                 }
             },
@@ -256,6 +283,9 @@ class LanActivity : AppCompatActivity() {
     private fun onRemoteFrame(frame: SpectrumFrame) {
         lastRemoteFrameAt = System.currentTimeMillis()
         cell2Spectrum.update(frame)
+        if (cell2Spectrogram.visibility == View.VISIBLE) {
+            cell2Spectrogram.pushFrame(frame.dbSpectrum)
+        }
         cell2Peak.text = peakText(frame)
         remoteFrameCount++
         val elapsed = lastRemoteFrameAt - remoteFpsTs
@@ -270,10 +300,10 @@ class LanActivity : AppCompatActivity() {
         }
     }
 
-    private fun startSlave() {
+    private fun startSlaveLink() {
         cell1Info.text = "正在寻找主机…"
         slave = FrameLinkSlave(
-            deviceName = "从设备 $deviceLabel",
+            deviceName = deviceLabel,
             localIpProvider = { localIp() },
             onStatus = { msg -> mainHandler.post { if (started) cell1Info.text = msg } },
             tcpPort = tcpPort,
@@ -293,6 +323,9 @@ class LanActivity : AppCompatActivity() {
                         if (mode == Mode.SLAVE) slave?.send(frame)
                         mainHandler.post {
                             cell1Spectrum.update(frame)
+                            if (cell1Spectrogram.visibility == View.VISIBLE) {
+                                cell1Spectrogram.pushFrame(frame.dbSpectrum)
+                            }
                             cell1Peak.text = peakText(frame)
                         }
                     }
@@ -304,7 +337,7 @@ class LanActivity : AppCompatActivity() {
                 captureRate = rate
                 analyzer = a
                 engine = e
-                configureSpectrum(cell1Spectrum, rate.toFloat() / fftSize, fftSize / 2)
+                configureLocalViews()
                 if (rate != 64000) {
                     Toast.makeText(this, "设备不支持 64kHz 采集，已回退到 48kHz", Toast.LENGTH_LONG).show()
                 }
@@ -317,12 +350,51 @@ class LanActivity : AppCompatActivity() {
         return false
     }
 
+    private fun configureLocalViews() {
+        val binHz = captureRate.toFloat() / fftSize
+        val bins = fftSize / 2
+        configureSpectrum(cell1Spectrum, binHz, bins)
+        configureSpectrogram(cell1Spectrogram, binHz, bins)
+    }
+
+    private fun configureRemoteViews(sampleRate: Int) {
+        val bins = FrameCodec.BAND_BINS
+        val binHz = (sampleRate / 2f) / bins
+        configureSpectrum(cell2Spectrum, binHz, bins)
+        configureSpectrogram(cell2Spectrogram, binHz, bins)
+    }
+
     private fun configureSpectrum(view: SpectrumView, binHz: Float, bins: Int) {
         view.binHz = binHz
         view.binCount = bins
         view.maxHz = binHz * bins
         view.floorDb = -95f
         view.rangeDb = 60f
+    }
+
+    private fun configureSpectrogram(view: SpectrogramView, binHz: Float, bins: Int) {
+        view.binHz = binHz
+        view.binCount = bins
+        view.maxHz = binHz * bins
+        view.floorDb = -95f
+        view.rangeDb = 60f
+        view.frozen = false
+    }
+
+    private fun setDisplayMode(newMode: DisplayMode) {
+        displayMode = newMode
+        val showSpectrum = newMode == DisplayMode.SPECTRUM
+        cell1Spectrum.visibility = if (showSpectrum) View.VISIBLE else View.GONE
+        cell1Spectrogram.visibility = if (showSpectrum) View.GONE else View.VISIBLE
+        cell2Spectrum.visibility = if (showSpectrum) View.VISIBLE else View.GONE
+        cell2Spectrogram.visibility = if (showSpectrum) View.GONE else View.VISIBLE
+        btnViewSpectrum.alpha = if (showSpectrum) 1f else 0.45f
+        btnViewWaterfall.alpha = if (showSpectrum) 0.45f else 1f
+    }
+
+    private fun startInfoLoop() {
+        mainHandler.removeCallbacks(infoRunnable)
+        mainHandler.postDelayed(infoRunnable, 1000)
     }
 
     private fun stopAll() {
@@ -348,16 +420,18 @@ class LanActivity : AppCompatActivity() {
     }
 
     private fun updateUi() {
-        btnStart.text = if (started) "停止" else "开始"
         btnHost.alpha = if (mode == Mode.HOST) 1f else 0.45f
         btnSlave.alpha = if (mode == Mode.SLAVE) 1f else 0.45f
         cell2.visibility = if (mode == Mode.HOST) View.VISIBLE else View.GONE
         ipRow.visibility = if (mode == Mode.SLAVE) View.VISIBLE else View.GONE
-        cell1Name.text = if (mode == Mode.HOST) "本机" else "本机预览"
+        cell1Name.text = if (mode == Mode.HOST) "本机 · $deviceLabel" else "本机预览 · $deviceLabel"
+        if (!started) {
+            cell1Info.text = if (mode == Mode.HOST) "准备中…" else "点击“连接”或“自动发现”开始"
+        }
         statusText.text = if (mode == Mode.HOST) {
-            "本机 ${deviceLabel} · ${localIp()} · 监听 :$tcpPort · 已连 ${if (started) remoteCount else 0} 台"
+            "本机 $deviceLabel · ${localIp()} · 监听 :$tcpPort · 已连 ${if (started) remoteCount else 0} 台"
         } else {
-            "本机 ${deviceLabel} · ${localIp()} · 从机 · 发现端口 $discoveryPort"
+            "本机 $deviceLabel · ${localIp()} · 从机 · 发现端口 $discoveryPort"
         }
     }
 

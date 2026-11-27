@@ -38,13 +38,13 @@ class SettingsActivity : AppCompatActivity() {
         swPeak.isChecked = AppSettings.peakHoldDefault(this)
 
         findViewById<TextView>(R.id.tvVersion).text =
-            "版本 1.2\n64 kHz 采样 · 0–32 kHz 频谱 · 局域网双机 · 数据保存"
+            "版本 1.3\n64 kHz 采样 · 0–32 kHz 频谱 · 局域网双机 · 数据保存"
 
         findViewById<View>(R.id.btnBack).setOnClickListener { finish() }
 
         btnSave.setOnClickListener {
             val name = etName.text.toString().trim()
-                .ifEmpty { AppSettings.defaultDeviceName() }
+                .ifEmpty { AppSettings.defaultDeviceName(this) }
             val tcp = etTcp.text.toString().toIntOrNull() ?: 0
             val discovery = etDiscovery.text.toString().toIntOrNull() ?: 0
             if (tcp !in 1024..65535 || discovery !in 1024..65535) {

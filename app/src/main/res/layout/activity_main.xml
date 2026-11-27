@@ -128,6 +128,15 @@
             android:layout_weight="1"
             android:text="保存数据"
             tools:ignore="HardcodedText" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnExportImage"
+            style="@style/CtrlBtn"
+            android:layout_width="0dp"
+            android:layout_marginStart="4dp"
+            android:layout_weight="1"
+            android:text="保存图像"
+            tools:ignore="HardcodedText" />
     </LinearLayout>
 
     <LinearLayout
