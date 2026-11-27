@@ -2,7 +2,7 @@
 
 一款 Android 实时频谱分析应用：麦克风采集 + FFT 频谱/瀑布图，融合加速度计与陀螺仪做运动增强检测，支持局域网双机同屏与 CSV 数据保存。
 
-- **作者**：treacn
+- **作者**：TRAE CN
 - **模型**：DeepSeek V4.1 Flash
 - **版本**：1.2
 
@@ -81,4 +81,4 @@ echo "sdk.dir=/path/to/android-sdk" > local.properties
 
 ---
 
-作者：**treacn** · 模型：**DeepSeek V4.1 Flash**
+作者：**TRAE CN** · 模型：**DeepSeek V4.1 Flash**
