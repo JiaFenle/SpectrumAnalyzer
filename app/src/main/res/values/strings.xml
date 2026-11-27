@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">频谱分析仪</string>
+    <string name="btn_start">开始</string>
+    <string name="btn_pause">暂停</string>
+    <string name="btn_freeze">冻结</string>
+    <string name="btn_unfreeze">解冻</string>
+    <string name="btn_peak">峰值保持</string>
+    <string name="btn_peak_off">峰值关闭</string>
+    <string name="btn_wav">录音</string>
+    <string name="btn_wav_stop">停止录音</string>
+    <string name="motion_init">姿态: 待机</string>
+    <string name="motion_stable">姿态: 稳定静置</string>
+    <string name="motion_handheld">姿态: 手持</string>
+    <string name="motion_moving">姿态: 移动中</string>
+    <string name="vib_init">声源: 待机</string>
+    <string name="vib_none">声源: 无明显振动</string>
+    <string name="vib_mech">声源: 机械振动为主</string>
+    <string name="vib_air">声源: 空气声为主</string>
+    <string name="vib_mixed">声源: 振动+空气声</string>
+</resources>

@@ -1,0 +1,175 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bg"
+    android:fitsSystemWindows="true"
+    android:orientation="horizontal"
+    android:padding="8dp">
+
+    <!-- 左栏: 瀑布图 + 频谱 -->
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="7"
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingLeft="10dp"
+            android:paddingRight="10dp"
+            android:paddingTop="6dp"
+            android:paddingBottom="2dp">
+
+            <TextView
+                android:id="@+id/statusText"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:fontFamily="monospace"
+                android:text="64kHz · FFT 4096 · 待开始"
+                android:textColor="@color/text_dim"
+                android:textSize="11sp"
+                tools:ignore="HardcodedText" />
+
+            <TextView
+                android:id="@+id/badgeMotion"
+                style="@style/Badge"
+                android:text="@string/motion_init" />
+
+            <TextView
+                android:id="@+id/badgeVib"
+                style="@style/Badge"
+                android:layout_marginStart="8dp"
+                android:text="@string/vib_init" />
+        </LinearLayout>
+
+        <com.example.spectrumanalyzer.render.SpectrogramView
+            android:id="@+id/spectrogram"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="5" />
+
+        <com.example.spectrumanalyzer.render.SpectrumView
+            android:id="@+id/spectrum"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="3" />
+    </LinearLayout>
+
+    <!-- 右栏: 传感器波形 + 控制 -->
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="3"
+        android:orientation="vertical"
+        android:paddingLeft="6dp"
+        android:paddingRight="6dp"
+        android:paddingBottom="6dp">
+
+        <com.example.spectrumanalyzer.render.SensorWaveView
+            android:id="@+id/sensorWave"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnStart"
+                style="@style/CtrlBtn"
+                android:layout_weight="1"
+                android:text="@string/btn_start" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnFreeze"
+                style="@style/CtrlBtn"
+                android:layout_marginStart="4dp"
+                android:layout_weight="1"
+                android:text="@string/btn_freeze" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:orientation="horizontal">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnPeakHold"
+                style="@style/CtrlBtn"
+                android:layout_weight="1"
+                android:text="@string/btn_peak" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnWav"
+                style="@style/CtrlBtn"
+                android:layout_marginStart="4dp"
+                android:layout_weight="1"
+                android:text="@string/btn_wav" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:orientation="horizontal">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnRange"
+                style="@style/CtrlBtn"
+                android:layout_weight="1"
+                android:text="范围 全频段"
+                tools:ignore="HardcodedText" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnExport"
+                style="@style/CtrlBtn"
+                android:layout_marginStart="4dp"
+                android:layout_weight="1"
+                android:text="保存数据"
+                tools:ignore="HardcodedText" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/tvFloor"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="下限 −95 dB"
+            android:textColor="@color/text_dim"
+            android:textSize="10sp"
+            tools:ignore="HardcodedText" />
+
+        <SeekBar
+            android:id="@+id/seekFloor"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:max="100"
+            android:progress="21" />
+
+        <TextView
+            android:id="@+id/tvRange"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="动态范围 60 dB"
+            android:textColor="@color/text_dim"
+            android:textSize="10sp"
+            tools:ignore="HardcodedText" />
+
+        <SeekBar
+            android:id="@+id/seekRange"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:max="80"
+            android:progress="40" />
+    </LinearLayout>
+
+</LinearLayout>
